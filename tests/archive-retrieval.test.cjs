@@ -131,3 +131,33 @@ test('short real words are not "corrected", Hinglish finds topics, and media-onl
   const restored = retrieval.retrieve('when was it restored?', { contextQuestion: videos.contextQuestion, contextEntities: videos.entityIds });
   assert.ok(restored.entityIds.includes('shikhara') && restored.evidence.length > 0);
 });
+
+test('the no-AI summary quotes the matching sources with correct numbers and suggests topics', () => {
+  const squash = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  for (const question of ['When was the temple built?', 'what are the refrence fcareved in maladevi temple', 'who was alexander cunningam']) {
+    const result = retrieval.retrieve(question);
+    const { points, topics } = retrieval.summarize(result);
+    assert.ok(points.length >= 3, question);
+    for (const point of points) {
+      const source = result.evidence[point.number - 1];
+      assert.equal(point.id, source.id);
+      assert.ok(squash(source.text).includes(squash(point.text.replace(/…/g, '')).slice(0, 20)), `${question}: ${point.text}`);
+      assert.doesNotMatch(point.text, /https?:|\]\(|\*\*|\|/);
+    }
+    assert.ok(topics.length > 0 && topics.every(topic => topic.id !== 'maladevi' && archive.nodes.get(topic.id)));
+  }
+  assert.ok(retrieval.summarize(retrieval.retrieve('who was alexander cunningam')).topics.some(topic => topic.id === 'cunningham'));
+  assert.deepEqual(retrieval.summarize(retrieval.retrieve('xyzzy qwerty')), { points: [], topics: [] });
+});
+
+test('"written on the pillar" means inscriptions in English, Hinglish, and Hindi, but authorship does not', () => {
+  for (const question of ['give me the information written on the pillar.', 'stambh par kya likha hai', 'स्तंभ पर क्या लिखा है', 'what is engraved on the columns?']) {
+    const result = retrieval.retrieve(question, { limit: 10 });
+    assert.ok(result.entityIds.includes('inscriptions'), question);
+    assert.ok(result.evidence.filter(item => /inscri|epigraph/i.test(item.label + item.text)).length >= 6, question);
+    assert.ok(!result.evidence.slice(0, 3).some(item => /Lecture 9/.test(item.label)), question);
+  }
+  const author = retrieval.retrieve('What has Krishna Deva written about the temple?');
+  assert.ok(author.entityIds.includes('krishna-deva') && !author.entityIds.includes('inscriptions'));
+  assert.equal(retrieval.retrieve('give me information about the jali').highlights.some(([term]) => term === 'information'), false);
+});

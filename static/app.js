@@ -79,17 +79,18 @@ async function refreshChatConnection(initial = false) {
   try {
     const response = await fetch('/api/chat/status', { signal: AbortSignal.timeout(4000) });
     if (!response.ok) throw new Error();
-    const settings = await response.json(); state.chatSettings = settings;
+    const settings = await response.json(); state.chatSettings = settings; state.chatOffline = false;
     const name = settings.provider_name || 'AI';
     state.chatEngine = settings.configured ? settings.provider : 'pending';
-    const option = $('#chat-mode option[value="ask"]');
-    option.disabled = !settings.configured; option.textContent = settings.configured ? 'Ask ' + name : (settings.public ? 'Ask AI · unavailable' : 'Ask AI · connect first');
+    // Every question goes to the AI when one is configured; quoted sources are only the fallback.
+    $('#chat-engine').textContent = settings.configured ? 'Detailed AI answers · ' + name : (settings.public ? 'AI answers unavailable · quoted sources' : 'AI not connected · quoted sources');
+    $('#chat-engine').title = settings.configured ? name + ' · ' + settings.model : '';
     $('#chat-settings').hidden = Boolean(settings.public);
     $('#chat-settings').textContent = settings.configured ? name + ' settings' : 'Connect AI';
-    if (initial && settings.configured) $('#chat-mode').value = 'ask';
-    $('#chat-status').textContent = settings.configured ? name + ' · ' + settings.model : (settings.public ? 'Source search is ready.' : 'Source search ready · connect an AI provider for answers.');
+    $('#chat-status').textContent = settings.configured ? name + ' · ' + settings.model : (settings.public ? 'Source search is ready.' : 'Connect an AI provider for written answers.');
   } catch {
-    state.chatEngine = 'pending'; $('#chat-mode option[value="ask"]').disabled = true; $('#chat-mode').value = 'search';
+    state.chatEngine = 'pending'; state.chatOffline = true;
+    $('#chat-engine').textContent = 'App server stopped · quoted sources';
     $('#chat-status').textContent = 'Offline source search is ready. Start the server for AI answers.';
   }
 }
@@ -133,12 +134,20 @@ async function saveChatSettings(event) {
   finally { $('#save-chat-settings').disabled = false; }
 }
 
-// A 330 px Wikimedia thumbnail instead of the multi-megabyte original, when the photo is hosted there.
-function photoPreviewURL(meta) {
+// A Wikimedia thumbnail (330 px, or 960 px for the guide) instead of the multi-megabyte original, when hosted there.
+function photoPreviewURL(meta, width = 330) {
   if (meta.local_file) return archiveURL(meta.local_file);
   const source = safeURL(meta.source_url);
   const commons = source.match(/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+\.(?:jpe?g|png|webp))(?:[/?#]|$)/i);
-  return commons ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${commons[1]}/${commons[2]}/${commons[3]}/330px-${commons[3]}` : source;
+  return commons ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${commons[1]}/${commons[2]}/${commons[3]}/${width}px-${commons[3]}` : source;
+}
+
+function videoRowHTML(video) {
+  const url = safeURL(video.meta.url), moment = video.moment;
+  const at = moment && url && Number.isFinite(moment.seconds) ? url + (url.includes('?') ? '&' : '?') + 't=' + moment.seconds + 's' : '';
+  const thumb = video.meta.thumbnail ? archiveURL(video.meta.thumbnail) : /^[\w-]{11}$/.test(video.meta.video_id || '') ? `https://i.ytimg.com/vi/${video.meta.video_id}/mqdefault.jpg` : '';
+  const details = [video.meta.channel, video.meta.duration_hhmmss].filter(Boolean).join(' · ');
+  return `<article class="chat-video"><button class="chat-video-thumb" data-node="${esc(video.id)}" aria-label="Open video record: ${esc(video.label)}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span aria-hidden="true">▶</span></button><div class="chat-video-body"><button class="chat-video-title" data-node="${esc(video.id)}">${esc(video.label)}</button>${details ? `<small>${esc(details)}</small>` : ''}${moment ? `<p class="quote">“${esc(moment.excerpt)}”</p>` : ''}<div class="chat-video-actions">${at ? externalLink(at, '▶ Watch at ' + moment.timestamp) : externalLink(url, '▶ Watch on YouTube')}${moment ? `<button class="button quiet" data-node="${esc(moment.id)}">Read transcript</button>` : ''}</div></div></article>`;
 }
 
 function chatMediaHTML(media) {
@@ -149,13 +158,7 @@ function chatMediaHTML(media) {
     const credit = [photo.meta.author, photo.meta.license].filter(Boolean).join(' · ');
     return `<figure class="chat-photo${i >= visible ? ' hidden' : ''}"><button data-node="${esc(photo.id)}" title="${esc(photo.label)}" aria-label="Open photo record: ${esc(photo.label)}">${preview ? `<img src="${esc(preview)}" data-fallback="${esc(original !== preview ? original : '')}" alt="${esc(photo.label)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span class="chat-media-missing">No image link</span>'}</button><figcaption>${esc(photo.label)}</figcaption>${credit ? `<small title="${esc(credit)}">${esc(credit)}</small>` : ''}</figure>`;
   }).join('');
-  const videos = media.videos.map(video => {
-    const url = safeURL(video.meta.url), moment = video.moment;
-    const at = moment && url && Number.isFinite(moment.seconds) ? url + (url.includes('?') ? '&' : '?') + 't=' + moment.seconds + 's' : '';
-    const thumb = video.meta.thumbnail ? archiveURL(video.meta.thumbnail) : /^[\w-]{11}$/.test(video.meta.video_id || '') ? `https://i.ytimg.com/vi/${video.meta.video_id}/mqdefault.jpg` : '';
-    const details = [video.meta.channel, video.meta.duration_hhmmss].filter(Boolean).join(' · ');
-    return `<article class="chat-video"><button class="chat-video-thumb" data-node="${esc(video.id)}" aria-label="Open video record: ${esc(video.label)}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span aria-hidden="true">▶</span></button><div class="chat-video-body"><button class="chat-video-title" data-node="${esc(video.id)}">${esc(video.label)}</button>${details ? `<small>${esc(details)}</small>` : ''}${moment ? `<p class="quote">“${esc(moment.excerpt)}”</p>` : ''}<div class="chat-video-actions">${at ? externalLink(at, '▶ Watch at ' + moment.timestamp) : externalLink(url, '▶ Watch on YouTube')}${moment ? `<button class="button quiet" data-node="${esc(moment.id)}">Read transcript</button>` : ''}</div></div></article>`;
-  }).join('');
+  const videos = media.videos.map(videoRowHTML).join('');
   const count = (shown, total, noun) => `${shown}${total > shown ? ' of ' + total : ''} matching ${noun}${total === 1 ? '' : 's'}`;
   return `<section class="chat-media" aria-label="Photos and videos for this question">
     ${photos ? `<div class="chat-media-heading"><h4>Photos</h4><span>${count(media.photos.length, media.photoCount, 'photo')}</span></div><div class="chat-photos">${photos}</div>${media.photos.length > visible ? `<button class="button quiet full" data-more-photos>Show ${media.photos.length - visible} more photos</button>` : ''}` : ''}
@@ -164,7 +167,7 @@ function chatMediaHTML(media) {
 }
 
 function bindChatMedia(root) {
-  $$('.chat-photo img, .chat-video-thumb img', root).forEach(img => img.addEventListener('error', () => {
+  $$('.chat-photo img, .chat-video-thumb img, .guide-photo img, .guide-thumb img', root).forEach(img => img.addEventListener('error', () => {
     // Try the original file once, then show a plain placeholder.
     if (img.dataset.fallback) { const fallback = img.dataset.fallback; img.dataset.fallback = ''; img.src = fallback; return; }
     if (img.closest('.chat-video-thumb')) { img.remove(); return; }
@@ -174,6 +177,36 @@ function bindChatMedia(root) {
     $$('.chat-photo.hidden', root).forEach(figure => figure.classList.remove('hidden'));
     event.currentTarget.remove();
   });
+}
+
+// The no-AI answer: cited sentences from the matching sources, then topics to continue with.
+function chatGuideHTML(result, aiFailed = false) {
+  const { points, topics } = state.chatRetrieval.summarize(result, { limit: 10, perSource: 2 });
+  if (!points.length) return '';
+  const hint = aiFailed ? 'Shown because the AI answer could not be completed; ask again to retry.'
+    : state.chatOffline ? 'The app server is not running, so the AI could not answer. Double-click start.bat, then ask again.'
+    : state.chatSettings?.public ? '' : 'Connect an AI provider for a written answer.';
+  const short = label => label.split(/ · | \/ /)[0];
+  return `<h3>What the archive says</h3><p class="chat-guide-note">Sentences quoted from the ${result.evidence.length} matching sources, not AI-written. ${hint}</p>
+    <ul>${points.map(point => `<li>${esc(point.text)} [${point.number}]</li>`).join('')}</ul>
+    ${topics.length ? `<h3>Explore next</h3><div class="chat-topics">${topics.map(topic => `<button class="chat-topic" data-ask="${esc('Tell me about ' + short(topic.label))}">${esc(short(topic.label))}</button>`).join('')}</div>` : ''}`;
+}
+
+// Turns an answer's final list of questions ("Ask next") into buttons that ask them.
+function bindChatFollowUps(root) {
+  for (const list of $$('.chat-answer ul, .chat-answer ol', root)) {
+    const heading = list.previousElementSibling, items = [...list.children];
+    if (!heading || !/^H[2-6]$/.test(heading.tagName) || !items.length || !items.every(item => /[?？]\s*$/.test(item.textContent))) continue;
+    list.classList.add('chat-follow-ups');
+    for (const item of items) {
+      const button = Object.assign(document.createElement('button'), { className: 'chat-topic', textContent: item.textContent.trim() });
+      button.dataset.ask = item.textContent.trim(); item.replaceChildren(button);
+    }
+  }
+  $$('[data-ask]', root).forEach(button => button.addEventListener('click', () => {
+    if (state.chatBusy) return;
+    run(sendChat(null, button.dataset.ask));
+  }));
 }
 
 function bindChatCitations(root, result) {
@@ -206,26 +239,26 @@ async function sendChat(event) {
   event?.preventDefault();
   const question = $('#chat-input').value.trim();
   if (!question || state.chatBusy || !state.chatRetrieval) return;
-  const mode = $('#chat-mode').value;
-  if (mode === 'ask' && state.chatEngine === 'pending') {
-    $('#chat-status').textContent = 'Select a chat engine first. Source search is available.';
-    return;
-  }
   state.chatBusy = true; $('#chat-send').disabled = true; $('#chat-input').value = '';
+  // The page may have opened while the app server was stopped; check again before every question.
+  if (state.chatEngine === 'pending') await refreshChatConnection();
+  const useAI = state.chatEngine !== 'pending';
   appendChatMessage('user', `<p>${esc(question)}</p>`);
   const pending = appendChatMessage('assistant', '<p class="secondary">Searching the archive…</p>');
   try {
     const previous = state.chatTurns.at(-1)?.entityIds || [];
-    const result = state.chatRetrieval.retrieve(question, { contextEntities: previous, contextQuestion: state.chatTurns.at(-1)?.contextQuestion });
+    // Ten sources give the AI enough material for a long answer.
+    const result = state.chatRetrieval.retrieve(question, { contextEntities: previous, contextQuestion: state.chatTurns.at(-1)?.contextQuestion, limit: 10 });
     // Draw the question's graph straight away, before any AI answer arrives. Back restores the previous graph.
     if (result.evidence.length && $('#chat-auto-graph').checked) showQuestionGraph(result);
     let answer = '', answerNote = '';
     let providerFailed = false;
-    if (mode === 'ask' && result.evidence.length) {
+    if (useAI && result.evidence.length) {
       try {
-      $('.chat-message-body', pending).innerHTML = '<p class="secondary">Reading the matching sources with ' + esc(state.chatSettings?.provider_name || 'AI') + '…</p>';
+      $('.chat-message-body', pending).innerHTML = '<p class="secondary">Writing a detailed answer with ' + esc(state.chatSettings?.provider_name || 'AI') + ' from ' + result.evidence.length + ' archive sources… This usually takes 30–60 seconds.</p>';
+      const history = state.chatTurns.slice(-4).filter(turn => turn.answer).map(turn => ({ question: turn.question.slice(0, 2000), answer: turn.answer.slice(0, 6000) }));
       const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, source_ids: result.evidence.map(item => item.id), history: state.chatTurns.slice(-6).map(turn => ({ question: turn.question, answer: turn.answer })) }), signal: AbortSignal.timeout(90000) });
+        body: JSON.stringify({ question, source_ids: result.evidence.map(item => item.id), history, style: 'detailed' }), signal: AbortSignal.timeout(150000) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'The chat request failed.');
       answer = payload.answer;
@@ -239,6 +272,7 @@ async function sendChat(event) {
       for (const [end, numbers] of [...marks].sort((a, b) => b[0] - a[0])) points.splice(end, 0, ' ' + [...numbers].sort((a, b) => a - b).map(n => '[' + n + ']').join(''));
       answer = points.join('');
       if (payload.truncated) answerNote = 'The answer reached the length limit. Ask a narrower follow-up.';
+      if (payload.fallback_from) answerNote = (answerNote + ` Written by ${payload.model} because ${payload.fallback_from} was unavailable.`).trim();
       } catch (error) {
         providerFailed = true;
         answerNote = (error instanceof TypeError ? 'Could not reach the local chat server.' : error.message) + ' You can still read the sources and view their graph.';
@@ -248,14 +282,15 @@ async function sendChat(event) {
     const spelling = result.corrections?.length ? `<p class="chat-spelling">Searched for ${result.corrections.map(item => `<b>${esc(item.to)}</b> (you typed “${esc(item.from)}”)`).join(', ')}.</p>` : '';
     const resultId = String(state.chatTurns.length);
     state.chatResults.set(resultId, result);
-    const responseText = answer ? SourceReader.render(answer) : `<p>I found <strong>${result.evidence.length} relevant sources</strong>. Open a source to read its full context.</p>`;
+    const guide = answer ? '' : chatGuideHTML(result, providerFailed);
+    const responseText = answer ? SourceReader.render(answer) : guide || `<p>I found <strong>${result.evidence.length} relevant sources</strong>. Open a source to read its full context.</p>`;
     const sources = result.evidence.map((source, i) => `<article class="chat-source"><button class="chat-source-title" data-node="${esc(source.id)}"><b>${i + 1}</b><span>${esc(source.label)}</span></button><p>${esc(source.text.replace(/[#*`>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220))}…</p><small>${esc(source.meta.locator || source.meta.date_display || source.kind)}</small></article>`).join('');
-    $('.chat-message-body', pending).innerHTML = `${spelling}<div class="reader-content chat-answer">${responseText}</div>${chatMediaHTML(result.media)}${result.evidence.length ? `<div class="chat-answer-actions"><button class="button primary" data-question-graph="${resultId}">View graph</button><span>${number(result.matchCount)} matching records</span></div><details class="chat-sources" ${answer ? '' : 'open'}><summary>Sources (${result.evidence.length})</summary>${sources}</details>` : ''}`;
+    $('.chat-message-body', pending).innerHTML = `${spelling}<div class="reader-content chat-answer">${responseText}</div>${chatMediaHTML(result.media)}${result.evidence.length ? `<div class="chat-answer-actions"><button class="button primary" data-question-graph="${resultId}">View graph</button><span>${number(result.matchCount)} matching records</span></div><details class="chat-sources" ${answer || guide ? '' : 'open'}><summary>Sources (${result.evidence.length})</summary>${sources}</details>` : ''}`;
     if (answerNote) { const note = document.createElement('p'); note.className = 'secondary'; note.textContent = answerNote; $('.chat-answer', pending).append(note); }
-    bindChatCitations($('.chat-answer', pending), result); bindNodeLinks(pending); bindChatMedia(pending);
+    bindChatFollowUps(pending); bindChatCitations($('.chat-answer', pending), result); bindNodeLinks(pending); bindChatMedia(pending);
     $$('[data-question-graph]', pending).forEach(button => button.addEventListener('click', () => showQuestionGraph(state.chatResults.get(button.dataset.questionGraph))));
     state.chatTurns.push({ question, answer, entityIds: result.entityIds, contextQuestion: result.contextQuestion });
-    $('#chat-status').textContent = providerFailed ? (state.chatSettings?.provider_name || 'AI') + ' unavailable · source results are ready.' : mode === 'search' ? 'Results come from the saved archive.' : 'Answer linked to archive sources.';
+    $('#chat-status').textContent = providerFailed ? (state.chatSettings?.provider_name || 'AI') + ' unavailable · quoted sources shown.' : !useAI ? 'Quoted from the saved archive.' : 'Answer linked to archive sources.';
   } catch (error) {
     $('.chat-message-body', pending).innerHTML = `<p class="notice">${esc(error.message)}</p>`;
     $('#chat-status').textContent = 'Could not complete this request. Your graph is preserved.';
@@ -747,7 +782,6 @@ async function init() {
   $('#chat-form').addEventListener('submit', event => run(sendChat(event)));
   $('#chat-input').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); run(sendChat()); } });
   $$('[data-chat-question]').forEach(button => button.addEventListener('click', () => { $('#chat-input').value = button.dataset.chatQuestion; $('#chat-input').focus(); }));
-  $('#chat-mode').addEventListener('change', () => { $('#chat-status').textContent = $('#chat-mode').value === 'search' ? 'Search passages, media records, and events.' : state.chatEngine === 'pending' ? 'Chat engine not selected yet.' : 'Ask a question about the archive.'; });
   $('#chat-settings').addEventListener('click', () => run(openChatSettings()));
   $('#chat-settings-form').addEventListener('submit', event => run(saveChatSettings(event)));
   $('#close-chat-settings').addEventListener('click', () => { $('#chat-key').value = ''; $('#chat-settings-dialog').close(); });

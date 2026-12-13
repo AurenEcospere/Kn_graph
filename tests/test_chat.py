@@ -135,6 +135,74 @@ class ChatTests(unittest.TestCase):
             chat.answer({'question': 'Q?', 'source_ids': ['passage-1']}, Store(), self.packet, missing)
         self.assertIn('Packet.ai model', str(error.exception))
 
+    def test_answers_are_detailed_by_default_and_short_on_request(self):
+        expected = {'detailed': ('### Introduction', '### Main points', '### Conclusion', '### Ask next', '5-mark'),
+                    'short': ('### In short', '### Key points', '### Uncertain or disputed', '### Ask next')}
+        for style, headings in expected.items():
+            opener = Opener({'choices': [{'message': {'content': '### Introduction\nAnswer [1].'}, 'finish_reason': 'stop'}]})
+            payload = {'question': 'Q?', 'source_ids': ['passage-1']}
+            if style == 'short':
+                payload['style'] = 'short'
+            chat.answer(payload, Store(), self.packet, opener)
+            body = json.loads(opener.request.data)
+            for heading in headings:
+                self.assertIn(heading, body['messages'][0]['content'])
+            self.assertEqual(body['max_tokens'], chat.MAX_TOKENS[style]['openai'])
+        with self.assertRaises(ValueError):
+            chat.answer({'question': 'Q?', 'source_ids': ['passage-1'], 'style': 'poem'}, Store(), self.packet, Opener())
+
+    def test_unavailable_and_unknown_models_are_explained(self):
+        down = Opener(error=HTTPError(chat.PROVIDERS['packet']['endpoint'], 502, 'Bad gateway', {'Content-Type': 'application/problem+json'}, None))
+        with self.assertRaises(chat.ChatError) as error:
+            chat.answer({'question': 'Q?', 'source_ids': ['passage-1']}, Store(), self.packet, down)
+        self.assertIn('temporarily unavailable', str(error.exception))
+
+        class Sequence:
+            def __init__(self):
+                self.requests = []
+            def open(self, request, timeout):
+                self.requests.append(request)
+                if request.full_url.endswith('/chat/completions'):
+                    raise HTTPError(request.full_url, 404, 'Not found', {}, None)
+                return Response(json.dumps({'data': [{'id': 'real-model', 'hai': {'serving': True}}, {'id': 'stopped-model', 'hai': {'serving': False}}]}).encode())
+        sequence = Sequence()
+        with self.assertRaises(chat.ChatError) as error:
+            chat.answer({'question': 'Q?', 'source_ids': ['passage-1']}, Store(), self.packet, sequence)
+        self.assertIn('real-model', str(error.exception))
+        self.assertNotIn('stopped-model', str(error.exception))
+        self.assertNotIn('test-secret', str(error.exception))
+        self.assertEqual(sequence.requests[1].full_url, 'https://api.packet.ai/v1/models')
+        self.assertEqual(sequence.requests[1].get_header('Authorization'), 'Bearer test-secret')
+
+    def test_a_down_model_falls_back_to_another_large_model(self):
+        class FirstDown:
+            def __init__(self):
+                self.models = []
+            def open(self, request, timeout):
+                model = json.loads(request.data)['model']
+                self.models.append(model)
+                if len(self.models) == 1:
+                    raise HTTPError(request.full_url, 502, 'Bad gateway', {'Content-Type': 'application/json'}, None)
+                return Response(json.dumps({'choices': [{'message': {'content': 'Answer [1].'}, 'finish_reason': 'stop'}]}).encode())
+        opener = FirstDown()
+        config = dict(self.packet, model='deepseek-ai-deepseek-v4-1-flash-1017')
+        result = chat.answer({'question': 'Q?', 'source_ids': ['passage-1']}, Store(), config, opener)
+        self.assertEqual(opener.models, ['deepseek-ai-deepseek-v4-1-flash-1017', 'nvidia-deepseek-v4-1-flash-nvfp4'])
+        self.assertEqual(result['model'], 'nvidia-deepseek-v4-1-flash-nvfp4')
+        self.assertEqual(result['fallback_from'], 'deepseek-ai-deepseek-v4-1-flash-1017')
+        self.assertNotIn('qwen-qwen2-5-1-5b-instruct', chat.PROVIDERS['packet']['fallbacks'])
+
+    def test_up_to_ten_sources(self):
+        class Many(Store):
+            def get(self, id):
+                return {'id': id, 'kind': 'passage', 'label': id, 'text': 'Text.', 'meta': {}}
+        opener = Opener({'choices': [{'message': {'content': 'Answer [10].'}, 'finish_reason': 'stop'}]})
+        result = chat.answer({'question': 'Q?', 'source_ids': [f'p{i}' for i in range(10)]}, Many(), self.packet, opener)
+        self.assertEqual(len(result['source_ids']), 10)
+        self.assertIn('[10]', result['answer'])
+        with self.assertRaises(ValueError):
+            chat.answer({'question': 'Q?', 'source_ids': [f'p{i}' for i in range(11)]}, Many(), self.packet, opener)
+
     def test_citation_markers_keep_years_and_valid_numbers(self):
         self.assertEqual(chat.numbered_citations('Built [1880] [2][Source 3] [1, 9] [0]', 3), 'Built [1880] [2][3] [1] ')
 
@@ -206,6 +274,18 @@ class ChatHTTPTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             urlopen(self.url + '/chat.local.json')
         self.assertEqual(error.exception.code, 404)
+
+    def test_chat_code_reloads_after_it_changes(self):
+        import server
+        with patch('server.importlib.reload') as reload, patch.dict(server._chat_loaded, {'mtime': -1}):
+            server.refresh_chat()
+            server.refresh_chat()
+        reload.assert_called_once_with(chat)
+
+    def test_long_history_fits_the_request_limit(self):
+        history = [{'question': 'प्रश्न?', 'answer': 'उत्तर ' * 1200} for _ in range(4)]
+        with self.post(origin=self.url, body={'question': 'Question?', 'source_ids': [], 'history': history}) as response:
+            self.assertEqual(json.load(response)['source_ids'], [])
 
     def test_config_route_saves_without_returning_secret(self):
         with patch('chat.save_configuration') as save, patch('chat.configuration', return_value={'provider': 'packet', 'model': 'my-model', 'api_key': 'test-secret'}):

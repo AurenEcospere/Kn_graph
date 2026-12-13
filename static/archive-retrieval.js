@@ -5,7 +5,9 @@
   const entityKinds = new Set(['monument', 'place', 'person', 'architecture', 'organization', 'deity', 'tradition', 'dynasty', 'topic']);
   const stop = new Set(('a an the and or is are was were be been being of in on at to for from with by about tell me please what when where who why how does do did can could would should it its this that there their they them more also have has had which show find search give explain know knowledge temple maladevi mala devi मुझे के की का को में पर से और क्या कब कहाँ कौन क्यों कैसे है हैं था थे यह उस बारे बताओ बताइए मंदिर माला देवी ' +
     // Hindi written in English letters (Hinglish) question and filler words.
-    'ka ki ke ko mein se par aur hai hain tha thi kya kab kahan kaun kaise kyun kyon batao bataiye bataye dikhao dikhaiye mujhe ye yeh wo woh iska uska iske uske kiski kiska kiske koi kuch bhi mandir likha raha rahe rahi gaya gayi').split(/\s+/));
+    'ka ki ke ko mein se par aur hai hain tha thi kya kab kahan kaun kaise kyun kyon batao bataiye bataye dikhao dikhaiye mujhe ye yeh wo woh iska uska iske uske kiski kiska kiske koi kuch bhi mandir likha raha rahe rahi gaya gayi ' +
+    // Request fillers that match unrelated text ("information board", "has written").
+    'information info details detail jankari जानकारी').split(/\s+/));
   const synonyms = [
     ['construction', 'built', 'building', 'builder', 'patronage', 'patron', 'निर्माण', 'बनाया'],
     ['conservation', 'restoration', 'reconstruction', 'dismantling', 'anastylosis', 'restored', 'restore', 'restoring', 'जीर्णोद्धार', 'संरक्षण', 'पुनर्निर्माण'],
@@ -22,8 +24,17 @@
     ['murti', 'murtis', 'murtiyan', 'murtiyon', 'moorti', 'murthi', 'pratima', 'idol', 'idols', 'statue', 'statues', 'sculpture', 'sculptures', 'मूर्ति', 'मूर्तियां', 'मूर्तियाँ', 'मूर्तियों', 'प्रतिमा', 'प्रतिमाएं', 'प्रतिमाओं'],
     ['history', 'itihas', 'itihaas', 'इतिहास'],
     ['inscription', 'inscriptions', 'shilalekh', 'abhilekh', 'शिलालेख', 'अभिलेख'],
+    ['pillar', 'pillars', 'column', 'columns', 'stambha', 'stambh', 'khamba', 'khambha', 'स्तंभ', 'स्तम्भ', 'खंभा', 'खम्भा', 'खंभे'],
     ['construction', 'nirman', 'bana', 'banaya', 'banwaya', 'banvaya', 'निर्माण', 'बनाया'],
     ['garbhagriha', 'garbhgriha', 'garbhagrih', 'garbhgrih', 'garbha', 'garbh', 'griha', 'grih', 'sanctum', 'गर्भगृह'],
+  ];
+  // Everyday phrasings that mean an archive concept: "what is written on the pillar" asks about inscriptions.
+  // The cue words themselves drop to a weak weight so "Krishna Deva has written…" does not outrank inscriptions.
+  const cues = [
+    { // "Written on the pillar", "what is written", "engraved", "लिखा" — but not "what has Krishna Deva written".
+      pattern: /\b(?:engrav\w*|inscribed|incised|lettering|script)\b|\b(?:written|writing|writings)\s+(?:on|upon|over|at)\b|\bwhat(?:'s|\s+is|\s+was|\s+are)\s+written\b|\blikh[aie]\b|लिख/u,
+      words: ['written', 'writing', 'writings', 'engraved', 'engraving', 'engravings', 'inscribed', 'incised', 'script', 'lettering', 'likha', 'likhi', 'likhe', 'लिखा', 'लिखी', 'लिखे', 'लिखावट'],
+      concept: ['inscription', 'inscriptions', 'inscribed', 'epigraphy', 'shilalekh', 'abhilekh', 'शिलालेख', 'अभिलेख'] },
   ];
   const mediaWords = new Set('photo photos photograph photographs image images picture pictures tasveer tasvir चित्र फोटो तस्वीर तस्वीरें video videos film films वीडियो transcript transcripts timestamp प्रतिलिपि'.split(' '));
   // "What about videos?", "and the jali?", and questions with no topic of their own continue the previous question.
@@ -59,6 +70,25 @@
       previous = words;
       return ' ' + words.slice(overlap).join(' ') + ' ';
     }).join('');
+  };
+  // Markdown text -> readable sentences. Table rows give their most descriptive cell (usually the caption).
+  const inline = value => String(value || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\[\d{1,2}(?::\d{2}){1,2}\]/g, ' ').replace(/[*_`#>]+/g, ' ').replace(/^\s*[-+]\s+/, '').replace(/\s+/g, ' ').trim();
+  const sentences = text => {
+    const units = [];
+    for (const line of String(text || '').replace(/^Title:[\s\S]*?={8,}/, '').split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || /^\|?[\s:|-]+$/.test(trimmed)) continue;
+      if (trimmed.startsWith('|')) {
+        const cells = trimmed.split('|').map(inline).filter(cell => /\p{L}{3,}\S*\s+\S*\p{L}{3,}/u.test(cell) && !/\.(jpe?g|png|webp)\b|\b\d+(\.\d+)?\s?(mb|kb)\b|^cc\b|^public domain/i.test(cell));
+        if (cells.length) units.push(cells.sort((a, b) => b.length - a.length)[0]);
+        continue;
+      }
+      // Abbreviations such as "Vol.", "p.", "c." (circa), and "Dr." do not end a sentence.
+      const guarded = inline(trimmed).replace(/\b(Vol|vol|Vols|pp?|c|ca|Dr|Mr|Mrs|Ms|Sir|St|No|Nos|no|fig|Fig|ed|eds|cf|vs|approx|Ch|ch|Sec|Pt|Prof|Govt|Dept|Ltd|Jr|Sr)\.\s/g, '$1.');
+      units.push(...guarded.split(/(?<=[.!?।])\s+(?=[\p{Lu}\p{Lo}"“(])/u).map(unit => unit.replace(//g, ' ')).filter(unit => unit.length > 3));
+    }
+    return units;
   };
   // Finds the first matching question word in a transcript passage: a short quotation and the caption timestamp before it.
   const locate = (text, terms, size = 210) => {
@@ -127,6 +157,10 @@
       const query = normalize(question) + (corrections.length ? ' ' + corrections.map(item => item.to).join(' ') : '');
       const terms = new Map(original.map(term => [term, 1]));
       for (const group of equivalents) if (group.some(term => terms.get(term) === 1)) for (const word of group) if (!terms.has(word)) terms.set(word, .8);
+      for (const cue of cues) if (cue.pattern.test(query)) {
+        for (const word of cue.words) if (terms.get(word) === 1) terms.set(word, .35);
+        for (const word of cue.concept) if (!(terms.get(word) >= .8)) terms.set(word, .8);
+      }
       // Exact and equivalent words (e.g. "garbh grih" -> garbhagriha) also find entities by their aliases.
       const entityQuery = query + ' ' + [...terms].filter(([, weight]) => weight >= .8).map(([term]) => term).join(' ');
       const followUp = !original.some(term => !mediaWords.has(term)) || followUpPattern.test(query);
@@ -199,9 +233,42 @@
       }
       const selectedEntities = new Set([...meaningfulEntities]);
       for (const item of evidence) for (const id of item.matchedEntities) selectedEntities.add(id);
-      return { question, evidence, entityIds: [...selectedEntities], matchCount: scored.length, method: 'archive_text_retrieval', corrections,
+      return { question, evidence, entityIds: [...selectedEntities], matchCount: scored.length, method: 'archive_text_retrieval', corrections, followUp,
         media: this.selectMedia(photoHits, videoHits, this.highlightTerms(terms, meaningfulEntities), options),
+        highlights: [...this.highlightTerms(terms, meaningfulEntities)].filter(([term, weight]) => weight >= .6 && !mediaWords.has(term)),
         contextQuestion: (followUp && options.contextQuestion ? options.contextQuestion + '\n' + question : question).slice(-2500) };
+    }
+    // A summary without AI: for each matching source, its sentence (or table caption, or transcript line) that best
+    // matches the question, numbered like the sources. Nothing is paraphrased or invented.
+    // Options: limit (points, default 5) and perSource (best sentences taken from each source, kept in source order).
+    summarize(result, options = {}) {
+      const limit = options.limit || 5, perSource = options.perSource || 1, maxLength = perSource > 1 ? 560 : 320;
+      const terms = new Map(result.highlights || []), points = [], seen = new Set();
+      const score = text => { const lower = normalize(text); let total = 0; for (const [term, weight] of terms) if (lower.includes(term)) total += weight; return total; };
+      result.evidence.forEach((item, index) => {
+        if (points.length >= limit) return;
+        const units = item.meta.timestamp ? [locate(item.text, terms, perSource > 1 ? 380 : 230).excerpt] : sentences(item.text);
+        const ranked = units.map((unit, position) => ({ unit, position, value: score(unit) - (unit.length < 35 ? .5 : 0) }))
+          .filter(entry => entry.value > 0).sort((a, b) => b.value - a.value || a.position - b.position);
+        const chosen = [];
+        for (const entry of ranked) {
+          const key = normalize(entry.unit).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 90);
+          if (seen.has(key)) continue;
+          seen.add(key); chosen.push(entry);
+          if (chosen.length >= perSource) break;
+        }
+        if (!chosen.length) return;
+        const text = chosen.sort((a, b) => a.position - b.position).map(entry => entry.unit).join(' ');
+        points.push({ text: text.length > maxLength ? text.slice(0, maxLength - 3).replace(/\s+\S*$/, '') + '…' : text, number: index + 1, id: item.id });
+      });
+      // People, places, deities, and features mentioned by the matching sources, most mentioned first.
+      const counts = new Map();
+      for (const id of result.entityIds) counts.set(id, (counts.get(id) || 0) + 2);
+      for (const item of result.evidence) for (const id of item.matchedEntities || []) counts.set(id, (counts.get(id) || 0) + 1);
+      for (const item of result.evidence) for (const edge of this.archive.adjacency.get(item.id) || []) if (edge.source === item.id && edge.relation === 'mentions') counts.set(edge.target, (counts.get(edge.target) || 0) + 1);
+      const topics = [...counts].filter(([id]) => id !== 'maladevi' && this.archive.nodes.get(id)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8)
+        .map(([id]) => { const node = this.archive.nodes.get(id); return { id, label: node.label, kind: node.kind }; });
+      return { points, topics };
     }
     // Question words plus the aliases of matched entities, e.g. "शिखर" for Shikhara.
     highlightTerms(terms, entityIds) {

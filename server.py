@@ -1,5 +1,6 @@
 """Local-only web server. python server.py [--open] [--rebuild]."""
 import argparse
+import importlib
 import json
 import mimetypes
 import os
@@ -18,6 +19,23 @@ import chat
 def within(root, relative):
     path = (Path(root) / relative).resolve()
     return path if path.is_relative_to(Path(root).resolve()) else None
+
+
+_chat_lock = threading.Lock()
+_chat_loaded = {'mtime': Path(chat.__file__).stat().st_mtime}
+
+
+def refresh_chat():
+    """Reloads chat.py after it changes, so answer-format and provider updates apply without restarting the app."""
+    try:
+        mtime = Path(chat.__file__).stat().st_mtime
+    except OSError:
+        return
+    if mtime != _chat_loaded['mtime']:
+        with _chat_lock:
+            if mtime != _chat_loaded['mtime']:
+                importlib.reload(chat)
+                _chat_loaded['mtime'] = mtime
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -46,8 +64,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         store = None
         try:
+            refresh_chat()
+            # Room for the question plus four long answered turns of history, including Hindi (3 bytes per letter).
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 70000:
+            if not 0 < size <= 250000:
                 self.json({'error': 'Chat request is too large or empty.'}, 413)
                 return
             payload = json.loads(self.rfile.read(size))
@@ -94,6 +114,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def api(self, route, p):
         if route == '/api/chat/status':
+            refresh_chat()
             state = chat.status()
             if self.server.public_mode:
                 state['public'] = True
