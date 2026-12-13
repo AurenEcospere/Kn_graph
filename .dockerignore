@@ -1,0 +1,17 @@
+.venv/
+.run/
+__pycache__/
+*.pyc
+*.log
+tmp/
+.env
+chat.local.json
+chat.local.tmp
+data/*.sqlite*
+data/graph.json
+data/nodes.csv
+data/edges.csv
+tests/
+start.bat
+stop.bat
+launch.py

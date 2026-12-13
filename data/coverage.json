@@ -1,0 +1,40 @@
+{
+  "archive": "D:\\KN_Graph_Maladevi\\Maladevi Temple Gyaraspur - Complete Research Archive",
+  "built_at": "2026-12-13T04:02:13.264903+00:00",
+  "source_files": 93,
+  "nodes": 2647,
+  "edges": 15892,
+  "by_kind": {
+    "architecture": 16,
+    "archive": 1,
+    "deity": 12,
+    "document": 15,
+    "dynasty": 2,
+    "event": 69,
+    "monument": 10,
+    "organization": 12,
+    "passage": 1889,
+    "person": 23,
+    "photo": 221,
+    "place": 5,
+    "reference": 79,
+    "statement": 152,
+    "topic": 8,
+    "tradition": 2,
+    "transcript": 45,
+    "video": 86
+  },
+  "explicit_assertions": 20,
+  "photo_files_local": 0,
+  "video_files_local": 0,
+  "local_thumbnails": 25,
+  "extraction_warnings": [],
+  "methodology": [
+    "All Markdown and transcript nonblank lines preserved in passages; HTML visible text and extractable PDF page text indexed separately.",
+    "Report-table rows become structured source statements, preserving column labels and values with exact source-line evidence.",
+    "Entity mentions use a reviewed alias dictionary. Co-occurrence never creates a factual entity-to-entity edge.",
+    "Explicit assertions require an exact source quote; tentative claims keep their qualification.",
+    "Catalog metadata is imported as supplied. Photo pixels and video audio/frames have not been analyzed.",
+    "Source verification labels and dates are archive claims, not independently reverified facts. Duplicate document renditions remain separate sources."
+  ]
+}

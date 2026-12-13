@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+data/*.sqlite*
+tmp/
+*.log
+.run/
+chat.local.json
+chat.local.tmp
+.env

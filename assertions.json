@@ -1,0 +1,22 @@
+[
+  {"source":"maladevi","target":"gyaraspur","relation":"located_in","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Gyaraspur Tehsil, Vidisha District, Madhya Pradesh, India"},
+  {"source":"maladevi","target":"vidisha","relation":"located_in_district","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Gyaraspur Tehsil, Vidisha District, Madhya Pradesh, India"},
+  {"source":"maladevi","target":"madhya-pradesh","relation":"located_in_state","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Gyaraspur Tehsil, Vidisha District, Madhya Pradesh, India"},
+  {"source":"maladevi","target":"asi","relation":"protected_by","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Archaeological Survey of India (ASI) Monument of National Importance"},
+  {"source":"maladevi","target":"gurjara-pratihara","relation":"dated_to_period","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Late 9th century CE (c. 850–900 CE; c. 875 CE)"},
+  {"source":"maladevi","target":"nagara","relation":"architectural_style","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Nagara* / *Maha-Gurjara*–Central Indian idiom"},
+  {"source":"maladevi","target":"sandhara","relation":"has_plan","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*sandhara* temple on a *pancharatha* plan"},
+  {"source":"maladevi","target":"pancharatha","relation":"has_plan","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*sandhara* temple on a *pancharatha* plan"},
+  {"source":"maladevi","target":"navandaka","relation":"has_spire_type","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*navandaka* *shikhara*"},
+  {"source":"maladevi","target":"garbhagriha","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Sanctified Natural Cavern as *Garbhagriha* Core"},
+  {"source":"maladevi","target":"ardha-mandapa","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"Approach & *Ardha-mandapa* (Entrance Porch)"},
+  {"source":"maladevi","target":"mandapa","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*Mahamandapa* / *Gudha-mandapa* (Pillared Assembly Hall)"},
+  {"source":"maladevi","target":"antarala","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*Antarala* (Vestibule) & Dual Ambulatory Portals"},
+  {"source":"maladevi","target":"ambulatory","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"*Pradakshinapatha* (Internal Circumambulatory Corridor)"},
+  {"source":"maladevi","target":"jali","relation":"contains","file":"02_Architecture_Engineering_and_Iconography.md","quote":"pierced stone lattice (*jali* / *jalaka*) windows carved in a geometric checkerboard"},
+  {"source":"maladevi","target":"retaining-wall","relation":"supported_by","file":"02_Architecture_Engineering_and_Iconography.md","quote":"The Stepped Platform (*Jagati*) & Retaining Wall Engineering"},
+  {"source":"maladevi","target":"digambara","relation":"religious_affiliation_asserted","file":"00_START_HERE_Executive_Overview_and_Archive_Index.md","quote":"Digambara Jain temple** from inception"},
+  {"source":"maladevi","target":"adinatha","relation":"likely_dedicated_to","file":"00_START_HERE_Executive_Overview_and_Archive_Index.md","quote":"likely dedicated to **Adinatha / Rishabhanatha**"},
+  {"source":"maladevi","target":"anastylosis","relation":"reconstruction_proposed_in_archive","file":"00_START_HERE_Executive_Overview_and_Archive_Index.md","quote":"scientific dismantling & reconstruction (*anastylosis* / *resetting*)"},
+  {"source":"maladevi","target":"digital-twin","relation":"digital_documentation_reported","file":"00_START_HERE_Executive_Overview_and_Archive_Index.md","quote":"high-res 3D mapping, AR/VR Metaverse & structural distress monitoring"}
+]
